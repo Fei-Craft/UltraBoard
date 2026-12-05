@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UltraBoard</title>
+<style>
+:root {
+  --bt-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bt-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bt-main: #fcfcfc; --bt-sidebar: #f5f5f5; --bt-card: #ffffff;
+  --bt-ink: #141414; --bt-ink-2: rgba(20,20,20,.6); --bt-ink-3: rgba(20,20,20,.36);
+  --bt-line: rgba(20,20,20,.08); --bt-line-2: rgba(20,20,20,.15);
+  --bt-hover: rgba(119,119,119,.09); --bt-active: rgba(119,119,119,.17);
+  --bt-accent: #4d6bfe; --bt-accent-ink: #ffffff;
+  --bt-green: #00c972; --bt-star: #ff9800; --bt-danger: #e02135;
+  --sh1: 0 2px 8px -1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  --sh2: 0 10px 20px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
+  --sh3: 0 8px 28px rgba(0,0,0,.14);
+  color-scheme: light;
+}
+[data-theme=dark] {
+  --bt-main: #141414; --bt-sidebar: #1b1b1b; --bt-card: #1f1f1f;
+  --bt-ink: #f2f2f2; --bt-ink-2: rgba(242,242,242,.6); --bt-ink-3: rgba(242,242,242,.36);
+  --bt-line: rgba(242,242,242,.08); --bt-line-2: rgba(242,242,242,.15);
+  --bt-hover: rgba(160,160,160,.12); --bt-active: rgba(160,160,160,.2);
+  --bt-accent: #5b7bff; --bt-accent-ink: #141414;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/18px var(--bt-font); color: var(--bt-ink); background: var(--bt-main); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+svg { flex: 0 0 auto; display: block; }
+
+.ub { display: grid; grid-template-columns: 256px minmax(0, 1fr) 320px; height: 100vh; }
+
+/* 左：队列 */
+.q { background: var(--bt-sidebar); display: flex; flex-direction: column; min-height: 0; }
+.q-head { height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.logo { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.1px; }
+.q-head .n { margin-left: auto; font-size: 12px; color: var(--bt-ink-3); font-variant-numeric: tabular-nums; }
+.q-list { flex: 1; overflow: auto; padding: 0 8px 16px; }
+.q-sec { display: flex; align-items: center; gap: 4px; width: 100%; height: 32px; margin-top: 12px; padding: 0 8px; border: 0; background: none; color: var(--bt-ink-3); font-size: 12px; font-weight: 500; cursor: pointer; border-radius: 6px; }
+.q-sec:hover { color: var(--bt-ink-2); }
+.q-sec .n { font-variant-numeric: tabular-nums; }
+.q-sec svg { transition: transform .15s; }
+.q-sec.closed svg { transform: rotate(-90deg); }
+.row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.row + .row { margin-top: 2px; }
+.row:hover { background: var(--bt-hover); }
+.row.on { background: var(--bt-active); }
+.row-t { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.row-t span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unread { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; corner-shape: round; background: var(--bt-accent); margin-left: auto; }
+.row-m { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--bt-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-m .bad { color: var(--bt-danger); }
+.row-m .ok { color: var(--bt-ink-2); }
+.q-empty { padding: 24px 10px; color: var(--bt-ink-3); font-size: 12px; }
+
+/* 中：预览 */
+.mid { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; padding: 16px 20px; gap: 12px; border-left: 1px solid var(--bt-line); }
+.frame { position: relative; flex: 1; width: 100%; min-height: 0; border-radius: 12px; border: .5px solid var(--bt-line-2); box-shadow: var(--sh1); overflow: hidden; background: var(--bt-card); container-type: inline-size; }
+.frame.phone { width: 390px; max-height: 780px; border-radius: 20px; }
+.frame > .fa { position: absolute; inset: 0; }
+.frame.commenting, .frame.commenting .fa * { cursor: crosshair; }
+.ov { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.focus { position: absolute; border: 1.5px solid var(--bt-star); border-radius: 6px; opacity: 0; transition: opacity .35s; }
+.focus.show { opacity: 1; }
+.hover { position: absolute; border: 1.5px solid var(--bt-accent); border-radius: 4px; background: color-mix(in srgb, var(--bt-accent) 7%, transparent); display: none; }
+.pin { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; corner-shape: round; background: var(--bt-accent); color: var(--bt-accent-ink); font-size: 11px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--bt-card); font-variant-numeric: tabular-nums; }
+.pin.done { background: var(--bt-ink-3); }
+.wake { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; background: var(--bt-card); color: var(--bt-ink-2); }
+.wake div { display: flex; align-items: center; gap: 8px; }
+.spin { width: 14px; height: 14px; border-radius: 50%; corner-shape: round; border: 1.5px solid var(--bt-line-2); border-top-color: var(--bt-ink-2); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.msg { margin: auto; max-width: 360px; text-align: center; color: var(--bt-ink-2); }
+.msg h3 { margin: 0 0 6px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--bt-ink); }
+.msg p { margin: 0; }
+
+.dock { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 2px; height: 40px; padding: 4px; border-radius: 999px; background: var(--bt-card); border: .5px solid var(--bt-line-2); box-shadow: var(--sh1); }
+.dock > button, .dock .wrap > button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--bt-ink-2); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.dock .icon-only { width: 32px; padding: 0; justify-content: center; }
+.dock button:hover { background: var(--bt-hover); color: var(--bt-ink); }
+.dock button.on { background: var(--bt-active); color: var(--bt-ink); }
+.dock button:disabled { opacity: .4; cursor: default; background: none; }
+.dock .sep { width: 1px; height: 16px; background: var(--bt-line-2); margin: 0 2px; }
+.wrap { position: relative; }
+.menu { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px; border-radius: 12px; background: var(--bt-card); border: .5px solid var(--bt-line-2); box-shadow: var(--sh2); }
+.menu.list { min-width: 168px; }
+.menu.list button { display: flex; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; align-items: center; color: var(--bt-ink); cursor: pointer; white-space: nowrap; }
+.menu.list button:hover { background: var(--bt-hover); }
+.menu.grid { display: grid; grid-template-columns: repeat(3, 124px); gap: 6px; padding: 8px; }
+.snap { border: 0; padding: 4px; border-radius: 10px; background: none; cursor: pointer; text-align: left; }
+.snap:hover { background: var(--bt-hover); }
+.snap-i { display: block; position: relative; width: 116px; height: 72px; border-radius: 6px; overflow: hidden; border: 1px solid var(--bt-line); background: var(--bt-card); }
+.snap.on .snap-i { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
+.snap-i > .fa { position: absolute; left: 0; top: 0; width: 704px; height: 437px; transform: scale(.1648); transform-origin: 0 0; pointer-events: none; }
+.snap-i > .fa.mobile { width: 390px; height: 780px; transform: scale(.0923); left: 40px; }
+.snap-l { display: block; margin-top: 4px; padding: 0 2px; font-size: 11px; line-height: 16px; color: var(--bt-ink-2); }
+.snap.on .snap-l { color: var(--bt-ink); }
+
+.compose { position: absolute; z-index: 9; width: 272px; padding: 10px; border-radius: 12px; background: var(--bt-card); border: .5px solid var(--bt-line-2); box-shadow: var(--sh2); }
+.compose-l { font-size: 12px; line-height: 16px; color: var(--bt-ink-3); margin: 0 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+textarea, input.txt { width: 100%; border-radius: 8px; border: 1px solid var(--bt-line); background: var(--bt-main); color: var(--bt-ink); font: 13px/18px var(--bt-font); padding: 8px 10px; outline: none; resize: none; }
+textarea:focus, input.txt:focus { border-color: var(--bt-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bt-accent) 16%, transparent); }
+.compose-a { display: flex; justify-content: flex-end; margin-top: 8px; gap: 6px; }
+.sbtn { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--bt-hover); font-size: 12px; cursor: pointer; }
+.sbtn.primary { background: var(--bt-accent); color: var(--bt-accent-ink); }
+
+/* 右：详情 */
+.det { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--bt-line); }
+.det-b { flex: 1; overflow: auto; padding: 20px 20px 8px; display: flex; flex-direction: column; gap: 24px; }
+.t { margin: 0; font-size: 17px; line-height: 24px; font-weight: 500; }
+.t .v { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--bt-ink-3); }
+.by { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--bt-ink-3); }
+.sum { margin: 10px 0 0; line-height: 20px; color: var(--bt-ink-2); }
+.h { font-size: 13px; line-height: 18px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.h .n { font-weight: 400; color: var(--bt-ink-3); font-variant-numeric: tabular-nums; }
+.h a { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--bt-ink-3); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.h a:hover { color: var(--bt-ink); }
+.pt { display: flex; align-items: flex-start; gap: 8px; padding: 5px 8px; margin: 0 -8px; border-radius: 6px; line-height: 18px; }
+.pt::before { content: ""; width: 4px; height: 4px; flex: 0 0 4px; margin-top: 7px; border-radius: 50%; corner-shape: round; background: var(--bt-ink-3); }
+.pt.el { cursor: default; }
+.pt.el::before { background: var(--bt-star); }
+.pt.el:hover { background: var(--bt-hover); }
+.pr-row { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 12px; }
+.pr-row .k { width: 28px; color: var(--bt-ink-3); }
+.pr-row .val { color: var(--bt-ink); }
+.pr-row .sub { color: var(--bt-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; corner-shape: round; background: var(--bt-ink-3); }
+.dot.g { background: var(--bt-green); }
+.dot.a { background: var(--bt-star); }
+.dot.r { background: var(--bt-danger); }
+.dot.b { background: var(--bt-accent); }
+.dot.run { background: var(--bt-star); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.branch { margin: 0 0 4px; font: 11px/16px var(--bt-mono); color: var(--bt-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note { display: flex; gap: 8px; padding: 8px 0; }
+.note + .note { border-top: 1px solid var(--bt-line); }
+.note .pin { position: static; margin: 1px 0 0; box-shadow: none; flex: 0 0 18px; }
+.note-c { flex: 1; min-width: 0; }
+.note-t { line-height: 18px; }
+.note.done .note-t { color: var(--bt-ink-3); text-decoration: line-through; }
+.note-m { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--bt-ink-3); }
+.note-r { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--bt-ink-2); }
+.note-r b { font-weight: 500; color: var(--bt-ink); }
+.mini { width: 24px; height: 24px; flex: 0 0 24px; border: 0; border-radius: 50%; background: none; color: var(--bt-ink-3); display: grid; place-items: center; cursor: pointer; margin: -3px -4px 0 0; }
+.mini:hover { background: var(--bt-hover); color: var(--bt-ink); }
+.mini.on { color: var(--bt-green); }
+.add { margin-top: 6px; }
+.add input.txt { height: 32px; padding: 0 10px; }
+.foot { flex: 0 0 auto; padding: 12px 20px 16px; border-top: 1px solid var(--bt-line); display: flex; align-items: center; gap: 8px; }
+.foot .grow { flex: 1; }
+.btn { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14px; line-height: 20px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn.text { padding: 0 8px; background: none; color: var(--bt-ink-3); }
+.btn.text:hover { color: var(--bt-danger); }
+.btn.ghost { background: var(--bt-hover); }
+.btn.ghost:hover { background: var(--bt-active); }
+.btn.primary { background: var(--bt-accent); color: var(--bt-accent-ink); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.danger { background: color-mix(in srgb, var(--bt-danger) 12%, transparent); color: var(--bt-danger); }
+.foot .state { font-size: 12px; line-height: 16px; color: var(--bt-ink-3); display: flex; align-items: center; gap: 6px; }
+.foot input.txt { height: 36px; flex: 1; min-width: 0; padding: 0 10px; }
+
+.toast { position: fixed; left: 50%; bottom: 76px; transform: translate(-50%, 10px); opacity: 0; transition: opacity .18s, transform .18s; z-index: 50; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--bt-card); border: 1px solid var(--bt-line-2); box-shadow: var(--sh3); pointer-events: none; white-space: nowrap; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* 被测应用：一个假的 DS Bot（与验收台主题无关） */
+.fa {
+  --a-bg: #fcfcfc; --a-side: #f5f5f5; --a-card: #fff; --a-ink: #141414; --a-ink2: rgba(20,20,20,.6); --a-ink3: rgba(20,20,20,.36);
+  --a-line: rgba(20,20,20,.08); --a-line2: rgba(20,20,20,.15); --a-acc: #4d6bfe; --a-user: #e8edff; --a-hover: rgba(119,119,119,.09); --a-code: #f6f6f6;
+  display: grid; grid-template-columns: 196px minmax(0, 1fr); background: var(--a-bg); color: var(--a-ink); font: 13px/18px var(--bt-font); overflow: hidden; text-align: left;
+}
+.fa.dark { --a-bg: #141414; --a-side: #1b1b1b; --a-card: #1f1f1f; --a-ink: #f2f2f2; --a-ink2: rgba(242,242,242,.6); --a-ink3: rgba(242,242,242,.36); --a-line: rgba(242,242,242,.08); --a-line2: rgba(242,242,242,.15); --a-acc: #5b7bff; --a-user: #26304f; --a-hover: rgba(160,160,160,.12); --a-code: #1a1a1a; }
+.fa.mobile { grid-template-columns: minmax(0, 1fr); }
+.fa.mobile .fa-side { display: none; }
+.fa-side { background: var(--a-side); padding: 14px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fa-brand { font-weight: 600; padding: 0 8px 10px; font-size: 14px; }
+.fa-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; min-width: 0; }
+.fa-row.sel { background: var(--a-hover); }
+.fa-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-av { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; corner-shape: round; position: relative; }
+.fa-av.s { width: 20px; height: 20px; flex-basis: 20px; }
+.fa-av i { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; corner-shape: round; background: #00c972; border: 1.5px solid var(--a-side); }
+.fa-av.breath::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; corner-shape: round; border: 2px solid color-mix(in srgb, #00c972 55%, transparent); animation: breath 2.4s ease-in-out infinite; }
+@keyframes breath { 0%, 100% { transform: scale(.92); opacity: .35; } 50% { transform: scale(1.06); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fa-av.breath::before, .spin, .dot.run { animation: none; } }
+.fa-num { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--a-acc); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 500; }
+.fa-dot { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--a-acc); margin-right: 5px; }
+.fa-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.fa-top { height: 56px; flex: 0 0 56px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; }
+.fa-back { display: none; align-items: center; gap: 6px; width: 44px; }
+.fa.mobile .fa-top { justify-content: space-between; }
+.fa.mobile .fa-back { display: flex; }
+.fa-island { height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 6px 0 8px; border-radius: 999px; background: var(--a-card); border: .5px solid var(--a-line2); box-shadow: 0 2px 8px -1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04); white-space: nowrap; min-width: 0; }
+.fa-island-t { color: var(--a-ink2); overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+.fa-pause { height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: var(--a-hover); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--a-ink); }
+.fa-thread { flex: 1; min-height: 0; padding: 8px 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+.fa-msg { max-width: min(78%, 520px); padding: 10px 14px; border-radius: 12px; line-height: 22px; font-size: 14px; }
+.fa-msg.u { align-self: flex-end; background: var(--a-user); }
+.fa-msg.b { align-self: flex-start; padding: 0; max-width: min(92%, 560px); }
+.fa-code { margin-top: 8px; border-radius: 12px; border: 1px solid var(--a-line); background: var(--a-code); overflow: hidden; }
+.fa-code-h { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px; font-size: 12px; color: var(--a-ink3); border-bottom: 1px solid var(--a-line); }
+.fa-copy { height: 24px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; color: var(--a-ink2); font-size: 12px; }
+.fa-code pre { margin: 0; padding: 10px 12px; font: 12px/18px var(--bt-mono); color: var(--a-ink); white-space: pre; overflow: hidden; }
+.fa-comp { margin: 8px 24px 20px; min-height: 52px; border-radius: 18px; background: var(--a-card); border: .5px solid var(--a-line2); box-shadow: 0 2px 8px -1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04); padding: 8px 8px 8px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fa-comp-row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.fa-ph { flex: 1; color: var(--a-ink3); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-send { width: 28px; height: 28px; border-radius: 50%; corner-shape: round; background: var(--a-acc); flex: 0 0 28px; display: grid; place-items: center; color: #fff; }
+.fa-attach { align-self: flex-start; height: 28px; padding: 0 6px 0 8px; border-radius: 8px; background: var(--a-hover); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.fa.mobile .fa-thread { padding: 8px 16px; }
+.fa.mobile .fa-comp { margin: 8px 12px 16px; }
+@container (max-width: 560px) { .fa { grid-template-columns: minmax(0, 1fr); } .fa .fa-side { display: none; } .fa .fa-top { justify-content: space-between; } .fa .fa-back { display: flex; } }
+</style>
+</head>
+<body>
+<div class="ub" id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+(() => {
+'use strict'
+const I = {
+  chev: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+  comment: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>',
+  compare: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/><path d="M8 3h4.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8z" fill="currentColor" stroke="none" opacity=".35"/></svg>',
+  more: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>',
+  ext: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h7v7M13 3L5 11"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>',
+  x: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  pause: '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="2.6" height="10" rx="1"/><rect x="9.4" y="3" width="2.6" height="10" rx="1"/></svg>',
+  copy: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h.5"/></svg>',
+  clip: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5l-5.2 5.2a3.2 3.2 0 0 1-4.5-4.5L8.8 2.7a2.1 2.1 0 0 1 3 3L6.4 11.1a1 1 0 0 1-1.5-1.5L9.7 4.8"/></svg>',
+  send: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg>',
+  back: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>',
+}
+
+// ---------- 数据（演示用） ----------
+const ITEMS = [
+  { id: 12, rev: 2, unread: true, status: 'review', title: '灵动岛加暂停按钮', agent: 'Agy', age: '5 分钟', change: 'pause',
+    summary: '运行中的 Bot 可以在灵动岛一键暂停，再点恢复。',
+    points: [{ text: '新增暂停按钮', sel: 'island-pause' }, { text: '暂停后头像徽标变琥珀色' }, { text: '暗色下图标与文字对齐' }],
+    pr: { num: 3120, branch: 'feat/island-pause', draft: true, checks: ['g', '16/16 通过'], review: ['g', '已通过', '2 轮独立审查'], merge: ['b', '等你验收', 'needs-product-ok'] },
+    notes: [{ n: 1, sel: 'island-pause', label: '按钮「暂停」', text: '图标比文字低 1px。', reply: '改成 align-items: center，去掉了 margin-top。', prev: true, done: false }] },
+  { id: 13, rev: 1, unread: true, status: 'review', title: '代码块加复制按钮', agent: 'Claude Code', age: '12 分钟', change: 'copy',
+    summary: 'Bot 回复里的代码块右上角出现「复制」。',
+    points: [{ text: '新增复制按钮', sel: 'code-copy' }, { text: '复制后显示「已复制」1.5 秒' }],
+    pr: { num: 3124, branch: 'feat/code-copy', draft: true, checks: ['run', '运行中 9/16'], review: ['', '等待中'], merge: ['b', '等你验收', 'needs-product-ok'] }, notes: [] },
+  { id: 14, rev: 1, status: 'review', title: '侧栏未读数改成圆点', agent: 'Codex', age: '31 分钟', change: 'dot', asleep: true,
+    summary: '未读不再显示数字，统一用小圆点。',
+    points: [{ text: '数字改圆点', sel: 'unread' }, { text: '选中的行不显示圆点' }],
+    pr: { num: 3127, branch: 'fix/unread-dot', draft: true, checks: ['r', '2 项失败', 'Test result'], review: ['g', '已通过'], merge: ['b', '等你验收'] }, notes: [] },
+  { id: 15, rev: 1, status: 'review', title: '输入框附件胶囊', agent: '前端小 F', age: '48 分钟', change: 'chip',
+    summary: '拖入文件后，输入框里显示可删除的附件胶囊。',
+    points: [{ text: '新增附件胶囊', sel: 'attach' }, { text: '长文件名中间省略' }],
+    pr: { num: 3129, branch: 'feat/attach-chip', draft: true, checks: ['g', '16/16 通过'], review: ['a', '待审查'], merge: ['r', '有冲突', '与 dev 冲突 2 个文件'] }, notes: [] },
+  { id: 16, rev: 1, status: 'review', title: '手机端头像呼吸光圈', agent: 'Devin', age: '1 小时', change: 'breath', snapshot: true,
+    summary: '工作中的 Bot 头像有轻微呼吸光圈。只能用快照验收。',
+    points: [{ text: '新增呼吸光圈', sel: 'avatar' }, { text: '系统减少动态效果时关闭' }],
+    pr: { num: 3131, branch: 'feat/mobile-breath', draft: true, checks: ['g', '16/16 通过'], review: ['g', '已通过'], merge: ['b', '等你验收'] }, notes: [] },
+  { id: 17, rev: 1, status: 'broken', title: '消息时间戳悬停显示', agent: 'Agy', age: '1 小时',
+    summary: '悬停消息时显示发送时间。', error: '演示第 2 步找不到时间戳元素，已自动退回给 Agy。修好后会回到队列。',
+    points: [], pr: { num: 3133, branch: 'feat/ts-hover', draft: true, checks: ['g', '16/16 通过'], review: ['', '等待中'], merge: ['', '已退回'] }, notes: [] },
+  { id: 9, rev: 2, status: 'fixing', title: '设置页间距统一', agent: 'Codex', age: '2 小时', change: 'copy',
+    summary: '设置各页的行距统一为 4 的倍数。', points: [],
+    pr: { num: 3101, branch: 'fix/settings-gap', draft: true, checks: ['g', '16/16 通过'], review: ['g', '已通过'], merge: ['a', '改进中', '3 条意见已送回'] }, notes: [] },
+  { id: 7, rev: 1, status: 'merged', title: '群聊成员头像堆叠', agent: '前端小 F', age: '昨天', change: 'copy',
+    summary: '群聊顶部显示成员头像堆叠。', points: [],
+    pr: { num: 3088, branch: 'feat/avatar-stack', draft: false, checks: ['g', '16/16 通过'], review: ['g', '已通过'], merge: ['g', '已合并', '进入 dev'] }, notes: [] },
+  { id: 5, rev: 1, status: 'rejected', title: '发送键改成方形', agent: 'Claude Code', age: '昨天', change: 'chip',
+    summary: '发送键改为圆角方形。', points: [],
+    pr: { num: 3075, branch: 'feat/square-send', draft: true, checks: ['g', '16/16 通过'], review: ['g', '已通过'], merge: ['', '已关闭', '否决：和整体风格不搭'] }, notes: [] },
+]
+const SECTIONS = [
+  ['review', '待验收', s => s === 'review'],
+  ['follow', '跟进中', s => s === 'fixing' || s === 'broken' || s === 'merging'],
+  ['done', '已完成', s => s === 'merged' || s === 'rejected'],
+]
+const STATE_TEXT = { fixing: '改进中', broken: '演示没跑通 · 已退回', merging: '合并中', merged: '已合并', rejected: '已否决' }
+const VARIANTS = [
+  { theme: 'light', lang: 'zh', device: 'desktop', label: '明 · 中文' },
+  { theme: 'dark', lang: 'zh', device: 'desktop', label: '暗 · 中文' },
+  { theme: 'light', lang: 'en', device: 'desktop', label: '明 · English' },
+  { theme: 'dark', lang: 'en', device: 'desktop', label: '暗 · English' },
+  { theme: 'light', lang: 'zh', device: 'phone', label: '手机 · 明' },
+  { theme: 'dark', lang: 'zh', device: 'phone', label: '手机 · 暗' },
+]
+
+const S = { sel: 12, closed: { follow: true, done: true }, v: { theme: 'dark', lang: 'zh', device: 'desktop' }, before: false, commenting: false, menu: null, compose: null, rejecting: false, waking: null, flash: true, hoverPoint: null }
+const cur = () => ITEMS.find(i => i.id === S.sel)
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const variantOf = it => it.snapshot ? { ...S.v, device: 'phone' } : S.v
+const vLabel = v => `${v.device === 'phone' ? '手机' : '桌面'} · ${v.theme === 'dark' ? '暗' : '明'} · ${v.lang === 'zh' ? '中文' : 'EN'}`
+
+// ---------- 被测页面 ----------
+function fakeApp(o) {
+  const zh = o.lang === 'zh'
+  const T = zh
+    ? { work: '正在改 3 个文件', pause: '暂停', ask: '把设置页的间距统一一下', reply: '好的，我把间距都改成了 4 的倍数：', copy: '复制', ph: '给 Fei 发消息', bots: ['Fei', '研究员', '设计师', '发版小队'] }
+    : { work: 'Editing 3 files', pause: 'Pause', ask: 'Make the settings spacing consistent', reply: 'Done — every gap is now a multiple of 4:', copy: 'Copy', ph: 'Message Fei', bots: ['Fei', 'Researcher', 'Designer', 'Release crew'] }
+  const ch = o.ch
+  const colors = ['#4d6bfe', '#e0823d', '#2bb38a', '#a061e0']
+  const rows = T.bots.map((name, i) => {
+    const unread = i === 1 ? (ch.has('dot') ? '<span class="fa-dot" data-el="unread" data-name="未读圆点"></span>' : '<span class="fa-num" data-el="unread" data-name="未读数">3</span>') : ''
+    return `<div class="fa-row ${i === 0 ? 'sel' : ''}" data-el="bot-${i}" data-name="侧栏行「${name}」"><span class="fa-av" style="background:${colors[i]}">${i === 0 ? '<i></i>' : ''}</span><span class="nm">${name}</span>${unread}</div>`
+  }).join('')
+  const pause = ch.has('pause') ? `<span class="fa-pause" data-el="island-pause" data-name="按钮「${T.pause}」">${I.pause}<span>${T.pause}</span></span>` : ''
+  const copy = ch.has('copy') ? `<span class="fa-copy" data-el="code-copy" data-name="按钮「${T.copy}」">${I.copy}${T.copy}</span>` : ''
+  const attach = ch.has('chip') ? `<span class="fa-attach" data-el="attach" data-name="附件胶囊">${I.clip}<span>spacing-spec.md</span>${I.x}</span>` : ''
+  return `<div class="fa ${o.theme === 'dark' ? 'dark' : ''} ${o.device === 'phone' ? 'mobile' : ''}">
+    <aside class="fa-side"><div class="fa-brand">DS Bot</div>${rows}</aside>
+    <main class="fa-main">
+      <div class="fa-top">
+        <span class="fa-back">${I.back}<span class="fa-av s ${ch.has('breath') ? 'breath' : ''}" style="background:${colors[0]}" data-el="avatar" data-name="顶部头像"></span></span>
+        <span class="fa-island" data-el="island" data-name="灵动岛"><span class="fa-av s" style="background:${colors[0]}"></span><span class="fa-island-t">Fei · ${T.work}</span>${pause}</span>
+        <span class="fa-back" style="visibility:hidden"></span>
+      </div>
+      <div class="fa-thread">
+        <div class="fa-msg u" data-el="msg-user" data-name="用户消息">${T.ask}</div>
+        <div class="fa-msg b" data-el="msg-bot" data-name="Bot 回复"><div>${T.reply}</div>
+          <div class="fa-code" data-el="code" data-name="代码块"><div class="fa-code-h"><span>css</span>${copy}</div><pre>.bt-set-row { padding: 8px 12px; }
+.bt-set-card { gap: 12px; }</pre></div>
+        </div>
+      </div>
+      <div class="fa-comp" data-el="composer" data-name="输入框">${attach}<div class="fa-comp-row"><span class="fa-ph">${T.ph}</span><span class="fa-send">${I.send}</span></div></div>
+    </main>
+  </div>`
+}
+const changes = (it, before) => new Set(!before && it.change ? [it.change] : [])
+
+// ---------- 渲染 ----------
+function render() {
+  const it = cur()
+  document.getElementById('app').innerHTML = `<section class="q">${queue()}</section><section class="mid">${it ? stage(it) : ''}</section><section class="det">${it ? panel(it) : ''}</section>`
+  requestAnimationFrame(overlays)
+}
+
+function queue() {
+  const todo = ITEMS.filter(i => i.status === 'review').length
+  let html = `<div class="q-head"><span class="logo">UltraBoard</span><span class="n">${todo} 待验收</span></div><div class="q-list">`
+  for (const [key, name, test] of SECTIONS) {
+    const list = ITEMS.filter(i => test(i.status))
+    const closed = S.closed[key]
+    html += `<button class="q-sec ${closed ? 'closed' : ''}" data-sec="${key}">${I.chev}${name}<span class="n">${list.length}</span></button>`
+    if (closed) continue
+    if (!list.length) { html += '<div class="q-empty">都看完了</div>'; continue }
+    html += list.map(i => `<button class="row ${i.id === S.sel ? 'on' : ''}" data-item="${i.id}">
+      <div class="row-t"><span>${esc(i.title)}</span>${i.unread ? '<i class="unread"></i>' : ''}</div>
+      <div class="row-m">${rowMeta(i)}</div></button>`).join('')
+  }
+  return html + '</div>'
+}
+function rowMeta(i) {
+  const head = `${esc(i.agent)} · #${i.pr.num}`
+  if (i.status !== 'review') return `${head} · <span class="ok">${STATE_TEXT[i.status]}</span>`
+  if (i.pr.checks[0] === 'r') return `${head} · <span class="bad">检查失败</span>`
+  if (i.pr.merge[0] === 'r') return `${head} · <span class="bad">有冲突</span>`
+  return `${head} · ${i.age}${i.rev > 1 ? ` · v${i.rev}` : ''}`
+}
+
+function stage(it) {
+  if (it.status === 'broken') return `<div class="frame" style="display:flex"><div class="msg"><h3>演示没跑通</h3><p>${esc(it.error)}</p></div></div>`
+  if (it.status !== 'review' && it.status !== 'fixing') {
+    // 已结束的项只看最后一版
+  }
+  const v = variantOf(it)
+  const phone = v.device === 'phone'
+  const wake = S.waking === it.id ? '<div class="wake"><div><span class="spin"></span>正在唤醒预览</div></div>' : ''
+  const frame = `<div class="frame ${phone ? 'phone' : ''} ${S.commenting ? 'commenting' : ''}" id="frame">${fakeApp({ ...v, ch: changes(it, S.before) })}<div class="ov" id="ov"></div>${wake}</div>`
+  const active = it.status === 'review'
+  const variantMenu = S.menu === 'variant' ? `<div class="menu grid">${VARIANTS.map((x, n) => {
+    const on = x.theme === v.theme && x.lang === v.lang && x.device === v.device
+    return `<button class="snap ${on ? 'on' : ''}" data-variant="${n}"><span class="snap-i">${fakeApp({ ...x, ch: changes(it, false) })}</span><span class="snap-l">${x.label}</span></button>`
+  }).join('')}</div>` : ''
+  const moreMenu = S.menu === 'more' ? `<div class="menu list">
+    <button data-do="replay">重放演示</button><button data-do="open">在新标签打开</button><button data-do="copy">复制给会话</button><button data-do="log">预览日志</button></div>` : ''
+  return `${frame}
+    <div class="dock">
+      <button class="${S.commenting ? 'on' : ''}" data-do="comment" ${!active || it.snapshot ? 'disabled' : ''} title="${it.snapshot ? '快照只能写整体意见' : '圈选元素写意见（C）'}">${I.comment}评论</button>
+      <button class="${S.before ? 'on' : ''}" data-do="before" title="切到改之前（按住空格临时看）">${I.compare}${S.before ? `正在看之前 · ${it.rev > 1 ? 'v' + (it.rev - 1) : 'dev'}` : '对比'}</button>
+      <span class="sep"></span>
+      <div class="wrap"><button class="${S.menu === 'variant' ? 'on' : ''}" data-do="variant">${it.snapshot ? '快照 · ' : ''}${vLabel(v)}${I.chev}</button>${variantMenu}</div>
+      <div class="wrap"><button class="icon-only ${S.menu === 'more' ? 'on' : ''}" data-do="more" title="更多">${I.more}</button>${moreMenu}</div>
+    </div>`
+}
+
+function prBlock(it) {
+  const p = it.pr
+  const row = (k, [c, val, sub]) => `<div class="pr-row"><span class="k">${k}</span><span class="dot ${c}"></span><span class="val">${val}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>`
+  return `<div><div class="h">PR #${p.num}${p.draft ? '<span class="n">草稿</span>' : ''}<a href="#" onclick="return false">GitHub ${I.ext}</a></div>
+    <div class="branch">${esc(p.branch)} → dev</div>
+    ${row('检查', p.checks)}${row('审查', p.review)}${row('合并', p.merge)}</div>`
+}
+
+function panel(it) {
+  const pts = it.points.length ? `<div><div class="h">要点</div>${it.points.map((p, n) => `<div class="pt ${p.sel ? 'el' : ''}" data-point="${n}">${esc(p.text)}</div>`).join('')}</div>` : ''
+  const notes = it.notes
+  const open = it.status === 'review'
+  const noteRows = notes.map((n, k) => `<div class="note ${n.done ? 'done' : ''}">
+      <span class="pin ${n.done ? 'done' : ''}">${n.n}</span>
+      <div class="note-c"><div class="note-t">${esc(n.text)}</div>
+        <div class="note-m">${n.prev ? `上一版 · ${esc(n.label)}` : esc(n.label ? `${n.label} · ${n.variant}` : `整体 · ${n.variant}`)}</div>
+        ${n.reply ? `<div class="note-r"><b>${esc(it.agent)}：</b>${esc(n.reply)}</div>` : ''}</div>
+      ${open ? (n.prev ? `<button class="mini ${n.done ? 'on' : ''}" data-resolve="${k}" title="${n.done ? '标为未解决' : '标为已解决'}">${I.check}</button>` : `<button class="mini" data-del="${k}" title="删除">${I.x}</button>`) : ''}
+    </div>`).join('')
+  const add = open ? `<div class="add"><input class="txt" id="add" placeholder="${it.snapshot ? '写一条整体意见' : '写一条整体意见，或点「评论」圈元素'}"></div>` : ''
+  const noteSec = (notes.length || open) ? `<div><div class="h">意见<span class="n">${notes.filter(n => !n.done).length || ''}</span></div>${noteRows}${add}</div>` : ''
+  const body = `<div class="det-b">
+    <div><h2 class="t">${esc(it.title)}<span class="v">v${it.rev}</span></h2><div class="by">${esc(it.agent)} · ${it.age}前提交</div><p class="sum">${esc(it.summary)}</p></div>
+    ${pts}${prBlock(it)}${noteSec}</div>`
+  return body + footer(it)
+}
+
+function footer(it) {
+  if (it.status !== 'review') {
+    const dot = { fixing: 'a', broken: 'r', merging: 'run', merged: 'g', rejected: '' }[it.status]
+    const text = { fixing: `${it.agent} 正在改，交新版本后回到待验收`, broken: `已自动退回 ${it.agent}`, merging: `已把「行」送回 ${it.agent}，正在合并`, merged: '已合并进 dev', rejected: '已否决，PR 已关闭' }[it.status]
+    return `<div class="foot"><span class="state"><span class="dot ${dot}"></span>${esc(text)}</span></div>`
+  }
+  if (S.rejecting) return `<div class="foot"><input class="txt" id="reason" placeholder="一句话说明为什么否决"><button class="btn ghost" data-do="reject-cancel">取消</button><button class="btn danger" data-do="reject-ok">否决</button></div>`
+  const open = it.notes.filter(n => !n.done).length
+  return `<div class="foot"><button class="btn text" data-do="reject" title="否决（X）">否决</button><span class="grow"></span>
+    <button class="btn ghost" data-do="fix" title="把意见送回去改（R）">需改${open ? ` ${open}` : ''}</button>
+    <button class="btn primary" data-do="pass" title="通过（A）">通过</button></div>`
+}
+
+// ---------- 叠层 ----------
+function rel(el, frame) {
+  const a = el.getBoundingClientRect(), b = frame.getBoundingClientRect()
+  return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }
+}
+function overlays() {
+  const it = cur(), frame = document.getElementById('frame'), ov = document.getElementById('ov')
+  if (!it || !frame || !ov) return
+  const find = key => frame.querySelector(`.fa [data-el="${key}"]`)
+  let html = ''
+  it.points.forEach((p, n) => {
+    if (!p.sel || S.before) return
+    const el = find(p.sel)
+    if (!el) return
+    const r = rel(el, frame)
+    html += `<div class="focus ${S.flash || S.hoverPoint === n ? 'show' : ''}" style="left:${r.x - 4}px;top:${r.y - 4}px;width:${r.w + 8}px;height:${r.h + 8}px"></div>`
+  })
+  if (!S.before) it.notes.forEach(n => {
+    if (!n.sel) return
+    const el = find(n.sel)
+    if (!el) return
+    const r = rel(el, frame)
+    const x = n.prev ? r.x : r.x + r.w
+    html += `<div class="pin ${n.done ? 'done' : ''}" style="left:${x}px;top:${r.y}px">${n.n}</div>`
+  })
+  ov.innerHTML = html + '<div class="hover" id="hover"></div>'
+}
+let flashTimer
+function openItem(id) {
+  S.sel = id; S.commenting = false; S.compose = null; S.rejecting = false; S.menu = null; S.before = false; S.flash = true; S.hoverPoint = null
+  const it = cur()
+  it.unread = false
+  if (it.asleep) { S.waking = id; it.asleep = false; setTimeout(() => { S.waking = null; render(); startFlash() }, 1100) }
+  render()
+  if (!S.waking) startFlash()
+}
+function startFlash() {
+  clearTimeout(flashTimer)
+  S.flash = true; overlays()
+  flashTimer = setTimeout(() => { S.flash = false; document.querySelectorAll('.focus').forEach(f => f.classList.remove('show')) }, 2600)
+}
+
+// ---------- 动作 ----------
+let toastTimer
+function toast(text, then) {
+  const t = document.getElementById('toast')
+  const set = s => { t.innerHTML = `<span class="dot g"></span><span>${esc(s)}</span>` }
+  set(text); t.classList.add('on'); clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    if (then) { set(then); toastTimer = setTimeout(() => t.classList.remove('on'), 2200) } else t.classList.remove('on')
+  }, then ? 1400 : 2400)
+}
+const nextReview = () => ITEMS.find(i => i.status === 'review')
+function goNext() { const n = nextReview(); if (n) openItem(n.id); else render() }
+
+function addNote(sel, label, text) {
+  const it = cur()
+  const n = Math.max(0, ...it.notes.map(x => x.n)) + 1
+  it.notes.push({ n, sel, label, text, variant: vLabel(variantOf(it)) })
+}
+function act(name) {
+  const it = cur()
+  switch (name) {
+    case 'comment': S.commenting = !S.commenting; S.compose = null; S.menu = null; if (S.commenting) S.before = false; render(); break
+    case 'before': S.before = !S.before; S.commenting = false; S.menu = null; render(); break
+    case 'variant': S.menu = S.menu === 'variant' ? null : 'variant'; render(); break
+    case 'more': S.menu = S.menu === 'more' ? null : 'more'; render(); break
+    case 'replay': S.menu = null; render(); startFlash(); toast('已重放演示'); break
+    case 'open': S.menu = null; render(); toast(`已在新标签打开 #${it.id} 的预览`); break
+    case 'copy': S.menu = null; render(); toast('已复制意见和截图，可粘贴到任意会话'); break
+    case 'log': S.menu = null; render(); toast('预览运行正常 · 最近 1 分钟无报错'); break
+    case 'pass': {
+      it.status = 'merging'; it.pr.merge = ['run', '合并中', '已送回「行」']; it.pr.draft = false
+      toast(`已把「行」送回 ${it.agent}`, `${it.agent} 已收到，正在合并 #${it.pr.num}`)
+      setTimeout(() => { it.status = 'merged'; it.pr.merge = ['g', '已合并', '进入 dev']; render() }, 4200)
+      goNext(); break
+    }
+    case 'fix': {
+      const open = it.notes.filter(n => !n.done)
+      if (!open.length) { document.getElementById('add')?.focus(); toast('先写一条意见'); return }
+      it.status = 'fixing'; it.pr.merge = ['a', '改进中', `${open.length} 条意见已送回`]
+      toast(`${open.length} 条意见已送回 ${it.agent}`, `${it.agent} 已收到，正在改`)
+      setTimeout(() => {
+        it.rev += 1; it.status = 'review'; it.unread = true; it.age = '刚刚'
+        it.pr.merge = ['b', '等你验收', 'needs-product-ok']
+        it.notes = it.notes.filter(n => !n.done).map(n => ({ ...n, prev: true, done: false, reply: n.reply && !n.prev ? n.reply : '已按意见改好。' }))
+        render(); toast(`${it.agent} 交了 v${it.rev}：${it.title}`)
+      }, 6000)
+      goNext(); break
+    }
+    case 'reject': S.rejecting = true; render(); document.getElementById('reason')?.focus(); break
+    case 'reject-cancel': S.rejecting = false; render(); break
+    case 'reject-ok': {
+      const r = document.getElementById('reason')
+      if (!r.value.trim()) { r.focus(); return }
+      it.status = 'rejected'; it.pr.merge = ['', '已关闭', `否决：${r.value.trim()}`]; S.rejecting = false
+      toast(`否决已送回 ${it.agent}`); goNext(); break
+    }
+    case 'compose-cancel': S.compose = null; document.querySelector('.compose')?.remove(); break
+    case 'compose-ok': {
+      const v = document.getElementById('compose-text').value.trim()
+      if (!v) return
+      addNote(S.compose.sel, S.compose.label, v); S.compose = null; S.commenting = false; render(); break
+    }
+  }
+}
+
+document.addEventListener('click', e => {
+  const t = e.target
+  const sec = t.closest('[data-sec]'); if (sec) { S.closed[sec.dataset.sec] = !S.closed[sec.dataset.sec]; render(); return }
+  const row = t.closest('[data-item]'); if (row) { openItem(+row.dataset.item); return }
+  const vr = t.closest('[data-variant]'); if (vr) { const x = VARIANTS[+vr.dataset.variant]; S.v = { theme: x.theme, lang: x.lang, device: x.device }; S.menu = null; render(); startFlash(); return }
+  const rs = t.closest('[data-resolve]'); if (rs) { const n = cur().notes[+rs.dataset.resolve]; n.done = !n.done; render(); return }
+  const dl = t.closest('[data-del]'); if (dl) { cur().notes.splice(+dl.dataset.del, 1); render(); return }
+  const d = t.closest('[data-do]'); if (d) { act(d.dataset.do); return }
+  if (S.menu && !t.closest('.menu')) { S.menu = null; render(); return }
+  const frame = t.closest('.frame.commenting')
+  if (frame && !t.closest('.compose')) {
+    const el = t.closest('[data-el]')
+    if (!el) return
+    const r = rel(el, frame)
+    S.compose = { sel: el.dataset.el, label: el.dataset.name }
+    document.querySelector('.compose')?.remove()
+    const box = document.createElement('div')
+    box.className = 'compose'
+    const left = Math.max(8, Math.min(r.x, frame.clientWidth - 280))
+    const below = r.y + r.h + 10
+    box.style.left = left + 'px'
+    box.style.top = (below + 140 > frame.clientHeight ? Math.max(8, r.y - 140) : below) + 'px'
+    box.innerHTML = `<div class="compose-l">${esc(S.compose.label)}</div><textarea id="compose-text" rows="3" placeholder="哪里不对？"></textarea><div class="compose-a"><button class="sbtn" data-do="compose-cancel">取消</button><button class="sbtn primary" data-do="compose-ok">添加</button></div>`
+    frame.appendChild(box)
+    document.getElementById('compose-text').focus()
+  }
+})
+document.addEventListener('mouseover', e => {
+  const pt = e.target.closest?.('[data-point]')
+  const n = pt ? +pt.dataset.point : null
+  if (n !== S.hoverPoint) { S.hoverPoint = n; if (!S.flash) document.querySelectorAll('.focus').forEach((f, k) => f.classList.toggle('show', k === n)) }
+})
+document.addEventListener('mousemove', e => {
+  const frame = e.target.closest?.('.frame.commenting')
+  const hover = document.getElementById('hover')
+  if (!hover) return
+  if (!frame || e.target.closest('.compose')) { hover.style.display = 'none'; return }
+  const el = e.target.closest('[data-el]')
+  if (!el) { hover.style.display = 'none'; return }
+  const r = rel(el, frame)
+  Object.assign(hover.style, { display: 'block', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' })
+})
+document.addEventListener('keydown', e => {
+  if (e.target.matches('textarea, input')) {
+    if (e.key === 'Escape') { S.compose = null; S.rejecting = false; e.target.blur(); render() }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault()
+      if (e.target.id === 'compose-text') act('compose-ok')
+      if (e.target.id === 'reason') act('reject-ok')
+      if (e.target.id === 'add' && e.target.value.trim()) { addNote(null, null, e.target.value.trim()); render(); document.getElementById('add')?.focus() }
+    }
+    return
+  }
+  const it = cur(), k = e.key.toLowerCase()
+  const list = ITEMS.filter(i => i.status === 'review')
+  const at = list.findIndex(i => i.id === S.sel)
+  if (k === 'j' && at < list.length - 1) openItem(list[at + 1].id)
+  else if (k === 'k' && at > 0) openItem(list[at - 1].id)
+  else if (k === 'c' && it.status === 'review' && !it.snapshot) act('comment')
+  else if (k === ' ' && !e.repeat && !S.before) { e.preventDefault(); S.before = true; S.peek = true; render() }
+  else if (k === 'a' && it.status === 'review') act('pass')
+  else if (k === 'r' && it.status === 'review') act('fix')
+  else if (k === 'x' && it.status === 'review') act('reject')
+  else if (k === 'escape') { S.commenting = false; S.compose = null; S.menu = null; render() }
+})
+document.addEventListener('keyup', e => { if (e.key === ' ' && S.peek) { S.peek = false; S.before = false; render() } })
+window.addEventListener('resize', () => requestAnimationFrame(overlays))
+
+// 主题跟随系统；地址后加 #dark / #light 可强制
+const mq = matchMedia('(prefers-color-scheme: dark)')
+const applyTheme = () => { document.documentElement.dataset.theme = location.hash === '#dark' ? 'dark' : location.hash === '#light' ? 'light' : (mq.matches ? 'dark' : 'light') }
+mq.addEventListener('change', applyTheme); window.addEventListener('hashchange', applyTheme); applyTheme()
+
+// 预置：v2 上已经有一条这一版的意见
+ITEMS[0].notes.push({ n: 2, sel: 'island-pause', label: '按钮「暂停」', text: '暗色下按钮底色太浅，和灵动岛分不开。', variant: '桌面 · 暗 · 中文' })
+openItem(12)
+})()
+</script>
+</body>
+</html>
